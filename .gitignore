@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# prisma generated client (output: lib/generated/prisma)
+/lib/generated/
+
+# sqlite database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
