@@ -32,21 +32,26 @@ model Supplier {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  evaluations Evaluation[]
+  persons Person[]
 }
 
+// supplierId = null  → internal evaluator (Team Lead, Dev Lead, QA Lead)
+// supplierId = set   → consultant from that supplier company (subject of evaluation)
 model Person {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   name       String
-  email      String   @unique
+  email      String    @unique
   role       String?
   seniority  String?
-  isActive   Boolean  @default(true)
-  externalId String?  @unique
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id])
+  isActive   Boolean   @default(true)
+  externalId String?   @unique
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
-  evaluations Evaluation[]
+  evaluationsAsEvaluator Evaluation[] @relation("EvaluatorRelation")
+  evaluationsAsSubject   Evaluation[] @relation("SubjectRelation")
 }
 
 // ─── Evaluation configuration ─────────────────────────────────────────────────
@@ -98,21 +103,23 @@ model EvaluationQuestion {
 
 // ─── Evaluation records ───────────────────────────────────────────────────────
 
-// status: "DRAFT" | "SUBMITTED" | "APPROVED"
-// score: denormalized weighted average, computed on SUBMITTED transition
-// The unique constraint prevents double-submission per (project, supplier, period, evaluator).
+// personId:    the supplier consultant being evaluated
+// evaluatorId: the internal evaluator (Team Lead, Dev Lead, or QA Lead)
+// status:      "DRAFT" | "SUBMITTED" | "APPROVED"
+// score:       denormalized weighted average, computed on SUBMITTED transition
+// The unique constraint prevents double-submission per (project, person, period, evaluator).
 model Evaluation {
   id          String             @id @default(cuid())
   projectId   String
   project     Project            @relation(fields: [projectId], references: [id])
-  supplierId  String
-  supplier    Supplier           @relation(fields: [supplierId], references: [id])
+  personId    String
+  person      Person             @relation("SubjectRelation", fields: [personId], references: [id])
   periodId    String
   period      EvaluationPeriod   @relation(fields: [periodId], references: [id])
   templateId  String
   template    EvaluationTemplate @relation(fields: [templateId], references: [id])
   evaluatorId String
-  evaluator   Person             @relation(fields: [evaluatorId], references: [id])
+  evaluator   Person             @relation("EvaluatorRelation", fields: [evaluatorId], references: [id])
   status      String             @default("DRAFT")
   score       Float?
   comments    String?
@@ -122,7 +129,7 @@ model Evaluation {
 
   responses EvaluationResponse[]
 
-  @@unique([projectId, supplierId, periodId, evaluatorId])
+  @@unique([projectId, personId, periodId, evaluatorId])
 }
 
 // value: raw string answer (interpreted per question.type)
