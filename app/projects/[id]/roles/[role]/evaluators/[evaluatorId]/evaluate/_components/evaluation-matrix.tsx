@@ -50,7 +50,7 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [showConfirm, setShowConfirm] = useState(false)
   const [finishing, setFinishing] = useState(false)
-  const [finishError, setFinishError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [showValidation, setShowValidation] = useState(false)
   const [submittedTimes, setSubmittedTimes] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -63,6 +63,11 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const pendingSaves = useRef(0)
   const savedResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const theadRef = useRef<HTMLTableSectionElement>(null)
+  // The explicit scroll container — flex-1 div wrapping the table
+  const tableWrapperRef = useRef<HTMLDivElement>(null)
 
   const requiredQuestions = questions.filter((q) => q.isRequired)
   const isLocked = initialEvaluations.every((ev) => statuses[ev.id] === 'SUBMITTED')
@@ -75,6 +80,10 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
   const incompleteIds = initialEvaluations
     .filter((ev) => statuses[ev.id] === 'DRAFT' && !isRowComplete(ev.id, responses, requiredQuestions))
     .map((ev) => ev.id)
+
+  const canFinish = incompleteIds.length === 0
+
+  // ── save plumbing ──────────────────────────────────────────────────────────────
 
   function markSaving() {
     pendingSaves.current++
@@ -149,6 +158,8 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
     }, 500)
   }, [])
 
+  // ── event handlers ─────────────────────────────────────────────────────────────
+
   function handleResponseChange(
     evaluationId: string,
     questionId: string,
@@ -167,12 +178,28 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
     scheduleCommentSave(evaluationId, value)
   }
 
+  function scrollToRow(evaluationId: string) {
+    const row = rowRefs.current[evaluationId]
+    const wrapper = tableWrapperRef.current
+    if (!row || !wrapper) return
+    // Scroll the explicit scroll container (the flex-1 overflow-auto div), not the window.
+    // The thead is sticky top-0 inside this container, so offset by its height + buffer.
+    const theadHeight = theadRef.current?.offsetHeight ?? 40
+    const rowTop =
+      row.getBoundingClientRect().top - wrapper.getBoundingClientRect().top + wrapper.scrollTop
+    wrapper.scrollTo({
+      top: Math.max(0, rowTop - theadHeight - 8),
+      behavior: 'smooth',
+    })
+  }
+
   function handleFinishClick() {
     setShowValidation(true)
-    setFinishError(null)
+    setSubmitError(null)
 
-    if (incompleteIds.length > 0) {
-      setFinishError(`Hay ${incompleteIds.length} fila(s) con preguntas obligatorias sin responder.`)
+    if (!canFinish) {
+      // Scroll to the first incomplete row so the user can see it highlighted
+      setTimeout(() => scrollToRow(incompleteIds[0]), 50)
       return
     }
 
@@ -181,7 +208,7 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
 
   async function handleFinishConfirmed() {
     setFinishing(true)
-    setFinishError(null)
+    setSubmitError(null)
 
     const draftIds = initialEvaluations
       .filter((ev) => statuses[ev.id] === 'DRAFT')
@@ -208,16 +235,21 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
     setShowConfirm(false)
 
     if (errors.length > 0) {
-      setFinishError(`Error al enviar ${errors.length} evaluación(es). Intentá de nuevo.`)
+      setSubmitError(`Error al enviar ${errors.length} evaluación(es). Intentá de nuevo.`)
     }
   }
 
   const latestSubmittedAt = Object.values(submittedTimes).sort().at(-1)
 
+  // Evaluations in incomplete order, used in the validation banner
+  const incompleteEvaluations = initialEvaluations.filter((ev) =>
+    incompleteIds.includes(ev.id),
+  )
+
   return (
-    <>
-      {/* Toolbar */}
-      <div className="sticky top-0 z-30 bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between gap-4">
+    <div className="h-full flex flex-col">
+      {/* Toolbar — always visible at top of the flex column */}
+      <div ref={toolbarRef} className="flex-none z-30 bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <span className="text-sm font-medium text-gray-700">
             {completedCount} / {totalCount} personas completadas
@@ -232,10 +264,19 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
         </div>
 
         {!isLocked && (
+          // Button is visually disabled when rows are pending but remains clickable so
+          // the user gets the validation banner + auto-scroll to the first incomplete row.
           <button
             onClick={handleFinishClick}
             disabled={finishing}
-            className="bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+            className={[
+              'px-5 py-2 rounded-lg text-sm font-medium transition-colors',
+              finishing
+                ? 'bg-blue-600 text-white opacity-50 cursor-wait'
+                : !canFinish
+                ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                : 'bg-blue-600 text-white hover:bg-blue-700',
+            ].join(' ')}
           >
             {finishing ? 'Enviando...' : 'Finalizar evaluación'}
           </button>
@@ -248,10 +289,31 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
         )}
       </div>
 
-      {/* Validation / error banner */}
-      {finishError && (
+      {/* Validation banner — only shown after the user clicks Finish with incomplete rows */}
+      {showValidation && incompleteEvaluations.length > 0 && (
         <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-          {finishError}
+          <p className="font-medium">Por favor completá:</p>
+          <ul className="mt-1 ml-4 list-disc space-y-0.5">
+            {incompleteEvaluations.map((ev) => (
+              <li key={ev.id}>
+                {/* Clicking a name scrolls to that row in the table */}
+                <button
+                  type="button"
+                  className="underline hover:no-underline text-left"
+                  onClick={() => scrollToRow(ev.id)}
+                >
+                  {ev.personName}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* API-level submit error */}
+      {submitError && (
+        <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          {submitError}
         </div>
       )}
 
@@ -275,10 +337,10 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
         </div>
       )}
 
-      {/* Matrix table */}
-      <div className="overflow-auto mt-4 pb-8">
+      {/* Matrix table — flex-1 makes this the explicit scroll container */}
+      <div ref={tableWrapperRef} className="flex-1 min-h-0 overflow-auto mt-4 pb-8">
         <table className="min-w-full text-sm border-collapse">
-          <thead className="sticky top-[57px] z-20 bg-white shadow-sm">
+          <thead ref={theadRef} className="sticky top-0 z-20 bg-white shadow-sm">
             <tr>
               <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap border-b border-gray-200 bg-gray-50">
                 Persona
@@ -315,22 +377,32 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
           <tbody>
             {initialEvaluations.map((evaluation, idx) => {
               const isSubmitted = statuses[evaluation.id] === 'SUBMITTED'
-              const isIncomplete =
-                showValidation && incompleteIds.includes(evaluation.id) && !isSubmitted
+              const rowComplete = isRowComplete(evaluation.id, responses, requiredQuestions)
+              // Only highlight after the user has clicked Finish at least once
+              const isIncomplete = showValidation && incompleteIds.includes(evaluation.id) && !isSubmitted
 
               return (
                 <tr
                   key={evaluation.id}
+                  ref={(el) => { rowRefs.current[evaluation.id] = el }}
                   className={[
                     'border-b border-gray-100 transition-colors',
                     idx % 2 === 0 ? 'bg-white' : 'bg-gray-50',
                     'hover:bg-blue-50',
-                    isIncomplete
-                      ? 'border-l-4 border-l-red-400'
-                      : 'border-l-4 border-l-transparent',
                   ].join(' ')}
                 >
-                  <td className="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">
+                  {/*
+                   * IMPORTANT: border-left on <tr> is ignored in border-collapse:collapse mode.
+                   * The validation left-border must be on the first <td> to actually render.
+                   */}
+                  <td
+                    className={[
+                      'px-4 py-3 font-medium text-gray-900 whitespace-nowrap',
+                      isIncomplete
+                        ? 'border-l-4 border-l-red-400'
+                        : 'border-l-4 border-l-transparent',
+                    ].join(' ')}
+                  >
                     {evaluation.personName}
                   </td>
                   <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
@@ -372,16 +444,16 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
 
                   <td className="px-4 py-3 whitespace-nowrap">
                     {isSubmitted ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                        Enviado
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                        ✓ Enviado
                       </span>
-                    ) : isRowComplete(evaluation.id, responses, requiredQuestions) ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                        Completo
+                    ) : rowComplete ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                        ✓ Completo
                       </span>
                     ) : (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
-                        Pendiente
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                        ⚠ Pendiente
                       </span>
                     )}
                   </td>
@@ -421,6 +493,6 @@ export function EvaluationMatrix({ questions, initialEvaluations }: Props) {
           </div>
         </div>
       )}
-    </>
+    </div>
   )
 }

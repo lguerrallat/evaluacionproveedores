@@ -17,12 +17,20 @@ export default function Home() {
           Sistema de evaluación estructurada de proveedores. Seleccioná tu proyecto,
           rol y nombre para comenzar.
         </p>
-        <Link
-          href="/projects"
-          className="inline-block bg-blue-600 text-white px-8 py-3 rounded-lg font-medium hover:bg-blue-700"
-        >
-          Iniciar evaluación →
-        </Link>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <Link
+            href="/projects"
+            className="inline-block bg-blue-600 text-white px-8 py-3 rounded-lg font-medium hover:bg-blue-700"
+          >
+            Iniciar evaluación →
+          </Link>
+          <Link
+            href="/dashboard"
+            className="inline-block bg-white text-gray-700 px-8 py-3 rounded-lg font-medium border border-gray-300 hover:border-gray-400 hover:bg-gray-50"
+          >
+            Ver dashboard →
+          </Link>
+        </div>
       </div>
     </main>
   )

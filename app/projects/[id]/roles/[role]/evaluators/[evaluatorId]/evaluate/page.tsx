@@ -71,8 +71,8 @@ export default async function EvaluatePage({
   const evaluatorSeniority = evaluator.seniority ?? ''
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <div className="px-6 py-4 border-b border-gray-200 bg-white flex items-center justify-between">
+    <main className="h-screen flex flex-col bg-gray-50">
+      <div className="flex-none px-6 py-4 border-b border-gray-200 bg-white flex items-center justify-between">
         <div className="flex items-center gap-4">
           <BackLink
             href={`/projects/${id}/roles/${encodeURIComponent(decodedRole)}/evaluators/${evaluatorId}`}
@@ -89,10 +89,12 @@ export default async function EvaluatePage({
         </div>
       </div>
 
-      <EvaluationMatrix
-        questions={questions}
-        initialEvaluations={evaluations}
-      />
+      <div className="flex-1 min-h-0">
+        <EvaluationMatrix
+          questions={questions}
+          initialEvaluations={evaluations}
+        />
+      </div>
     </main>
   )
 }

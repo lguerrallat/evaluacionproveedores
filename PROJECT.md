@@ -179,13 +179,38 @@ These are not stubs, not skeletons, not empty files. They do not exist yet. They
 - [ ] Input validation (zod)
 
 ### Sprint 2 — Evaluation UI
-- [ ] Evaluation form
-- [ ] Submission workflow (DRAFT → SUBMITTED → APPROVED)
+- [x] Evaluation matrix (interactive table, per-evaluator view)
+- [x] Auto-save on every change (500 ms debounce, save indicator)
+- [x] Submission workflow (DRAFT → SUBMITTED with weighted score)
+- [x] Validation UX: name-list banner, auto-scroll to first incomplete row, red left-border on `<td>` (note: `border-left` on `<tr>` is silently ignored in `border-collapse:collapse` — the border must be on the first `<td>`); the evaluate page uses `h-screen flex flex-col` so the table wrapper is a real bounded scroll container — `thead` sticks at `top-0` inside it and `scrollToRow` scrolls the wrapper element directly
+- [x] Per-row status badge (✓ Enviado / ✓ Completo / ⚠ Pendiente)
+- [x] Finish button disabled (visually) until all required rows are complete
 - [ ] Period management
 
-### Sprint 3 — Metrics & Dashboards
-- [ ] Aggregated scores per supplier / project / period
-- [ ] Historical trend views
+### Sprint 3 — Executive Dashboard (MVP)
+- [x] KPI cards: Total Projects, Total Suppliers, Total Consultants, Completed Evaluations, Average Score
+- [x] Summary table: average score by Supplier (sorted by score desc)
+- [x] Summary table: average score by Project (sorted by score desc)
+- [x] Summary table: average score by Seniority
+- [x] Summary table: average score by Question (ordered by question sequence)
+- [x] All data from SQLite via repository → service → Server Component (no client-side computation)
+- [x] Empty state handling for each table (shown until evaluations are submitted)
+- [x] Extension point footer for charts, filters, SharePoint, AI insights
+- [x] Dashboard link from home page
+
+**New services and repositories:**
+- `repositories/dashboard.repo.ts` — `getDashboardKpis`, `getAvgScoreBySupplier`, `getAvgScoreByProject`, `getAvgScoreBySeniority`, `getAvgScoreByQuestion`
+- `services/dashboard.service.ts` — `getDashboardData` (parallel fetch, returns `DashboardData`)
+- `types/dashboard.types.ts` — `DashboardKpis`, `SupplierScore`, `ProjectScore`, `SeniorityScore`, `QuestionScore`, `DashboardData`
+- `app/dashboard/_components/kpi-card.tsx` — KPI card (highlight variant for average score)
+- `app/dashboard/_components/score-table.tsx` — generic sortable table (title, columns, rows, emptyMessage)
+
+**Dashboard roadmap (extension points):**
+- Filter by `EvaluationPeriod` — add `periodId` param to all repo queries
+- Historical trends — add `period` to `SupplierScore` / `ProjectScore` and plot over time
+- SharePoint sync — when master data lands, project/supplier names automatically reflect updates
+- AI insights — feed `DashboardData` into a Claude prompt for natural language executive summary
+- Charts — `bySupplier` and `byProject` are chart-ready (sorted array); swap `ScoreTable` for a bar chart component
 
 ### Sprint 4 — SharePoint Integration
 - [ ] Microsoft Graph connector
